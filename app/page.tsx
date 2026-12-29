@@ -11,6 +11,9 @@ export default function Home() {
       <p>
         <Link href="/stock">Stock</Link>
       </p>
+      <p>
+        <Link href="/distribution">Distribution</Link>
+      </p>
     </main>
   );
 }

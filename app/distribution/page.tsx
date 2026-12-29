@@ -69,6 +69,13 @@ export default function DistributionPage() {
     setCnic("");
     setStock(desk.getStock());
 
+    const data = desk.getData();
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // Storage can be unavailable; the attempt still works this session.
+    }
+
     if (!result.ok) {
       setConfirmation(null);
       setError(result.error);
