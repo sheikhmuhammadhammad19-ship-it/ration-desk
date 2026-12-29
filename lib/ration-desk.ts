@@ -189,6 +189,26 @@ function statusFor(income: number, members: number): Status {
   return "not_eligible";
 }
 
+const SMALL_PACKAGE: Package = {
+  flour: 10,
+  rice: 5,
+  sugar: 2,
+  oil: 2,
+  daal: 2,
+};
+
+const LARGE_PACKAGE: Package = {
+  flour: 20,
+  rice: 10,
+  sugar: 4,
+  oil: 4,
+  daal: 4,
+};
+
+function packageFor(members: number): Package {
+  return { ...(members >= 5 ? LARGE_PACKAGE : SMALL_PACKAGE) };
+}
+
 /** Hides the middle of a CNIC: "42101-1234567-1" becomes "42101-*******-1". */
 export function maskCnic(cnic: string): string {
   const trimmed = trimText(cnic);
@@ -217,6 +237,16 @@ export function createRationDesk(saved?: DeskData): RationDesk {
     const slip = String(state.nextSlip);
     state.nextSlip += 1;
     return slip;
+  }
+
+  function hasEnoughStock(pkg: Package): boolean {
+    return ITEMS.every((item) => state.stock[item] >= pkg[item]);
+  }
+
+  function reduceStock(pkg: Package): void {
+    for (const item of ITEMS) {
+      state.stock[item] = Math.max(0, state.stock[item] - pkg[item]);
+    }
   }
 
   return {
@@ -332,7 +362,7 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       cnic: string,
       date: string,
     ): Result<{ slip: string; package: Record<Item, number> }> {
-      consumeSlipNumber();
+      const slip = consumeSlipNumber();
       const family = getFamily(cnic);
       if (!family) {
         return { ok: false, error: "This CNIC is not registered." };
@@ -340,7 +370,20 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       if (family.status !== "eligible") {
         return { ok: false, error: "This family is not eligible." };
       }
-      return { ok: false, error: `Distribution is not built yet (${date}).` };
+
+      const rationPackage = packageFor(family.members);
+      if (!hasEnoughStock(rationPackage)) {
+        return { ok: false, error: "There is not enough stock for this package." };
+      }
+
+      state.rations.push({
+        cnic: family.cnic,
+        date,
+        slip,
+        package: { ...rationPackage },
+      });
+      reduceStock(rationPackage);
+      return { ok: true, slip, package: { ...rationPackage } };
     },
 
     getMonthlyReport(): MonthlyReport {
