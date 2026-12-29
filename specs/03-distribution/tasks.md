@@ -4,7 +4,7 @@
 
 > Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
 
-- [ ] 1 (R16, R17): Write failing tests R16-a to R16-c and R17-a to R17-b for eligible ration, review and not-eligible refusals, and unknown and malformed CNIC refusals | Files: tests/03-distribution.test.ts | Done when: the new tests run with `npm test` and fail because `distribute` is not built
+- [x] 1 (R16, R17): Write failing tests R16-a to R16-c and R17-a to R17-b for eligible ration, review and not-eligible refusals, and unknown and malformed CNIC refusals | Files: tests/03-distribution.test.ts | Done when: the new tests run with `npm test` and fail because `distribute` is not built
 - [x] 2 (R18): Write failing tests R18-a to R18-c for once per calendar month, 31 December to 1 January, and a refusal not counting as received | Files: tests/03-distribution.test.ts | Done when: the new tests run with `npm test` and fail
 - [ ] 3 (R19): Write failing tests R19-a to R19-f for 4 and 5 member packages, exact stock, one item short, no partial package, and multiple failures | Files: tests/03-distribution.test.ts | Done when: the new tests run with `npm test` and fail
 - [ ] 4 (R20): Write failing tests R20-a to R20-c for Small and Large stock reduction and stock reaching 0 without going below 0 | Files: tests/03-distribution.test.ts | Done when: the new tests run with `npm test` and fail

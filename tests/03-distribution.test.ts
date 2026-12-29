@@ -13,6 +13,24 @@ const ALI = {
   income: 30000,
 };
 
+const SARA = {
+  name: "Sara Ahmed",
+  cnic: "42201-7654321-2",
+  phone: "03111234567",
+  area: "Korangi",
+  members: 4,
+  income: 40000,
+};
+
+const BILAL = {
+  name: "Bilal Noor",
+  cnic: "42301-1111111-3",
+  phone: "03211234567",
+  area: "Malir",
+  members: 4,
+  income: 50000,
+};
+
 const FULL_STOCK: Record<Item, number> = {
   flour: 100,
   rice: 100,
@@ -29,8 +47,15 @@ const AFTER_ONE_SMALL: Record<Item, number> = {
   daal: 98,
 };
 
+type SavedRation = {
+  cnic: string;
+  date: string;
+  slip: string;
+  package: Record<Item, number>;
+};
+
 type SavedDistribution = {
-  rations?: unknown[];
+  rations?: SavedRation[];
   nextSlip?: number;
 };
 
@@ -65,6 +90,119 @@ function expectSuccess(
 }
 
 describe("03 Distribution", () => {
+  describe("R16: only eligible families get ration", () => {
+    it("R16-a: eligible family gets ration", () => {
+      // Given Ali Khan is eligible, has not received ration in December 2026 and stock is enough
+      const desk = deskWithAli();
+
+      // When ration is given to his CNIC on 2026-12-14
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then it is accepted and his ration is saved
+      const accepted = expectSuccess(result);
+      expect(accepted.slip).toBe("1");
+      expect(accepted.package).toEqual(SMALL_PACKAGE);
+      expect(desk.getStock()).toEqual(AFTER_ONE_SMALL);
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toEqual([
+        {
+          cnic: ALI.cnic,
+          date: "2026-12-14",
+          slip: "1",
+          package: SMALL_PACKAGE,
+        },
+      ]);
+    });
+
+    it("R16-b: review family refused with not eligible and nothing changes", () => {
+      // Given Sara Ahmed is registered with status review
+      const desk = deskWithAli();
+      expect(desk.registerFamily(SARA).ok).toBe(true);
+      expect(desk.getFamily(SARA.cnic)?.status).toBe("review");
+
+      // When ration is requested for her CNIC on 2026-12-14
+      const result = desk.distribute(SARA.cnic, "2026-12-14");
+
+      // Then it is refused with "not eligible" and nothing changes
+      const error = expectFailure(result);
+      expect(error).toMatch(/not eligible/i);
+      expect(result).not.toHaveProperty("slip");
+      expect(desk.getStock()).toEqual(FULL_STOCK);
+      expect(desk.getFamily(SARA.cnic)?.status).toBe("review");
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toHaveLength(0);
+      // The refused attempt consumes slip number 1
+      expect(saved.nextSlip).toBe(2);
+    });
+
+    it("R16-c: not-eligible family refused with not eligible and nothing changes", () => {
+      // Given Bilal Noor is registered with status not eligible
+      const desk = deskWithAli();
+      expect(desk.registerFamily(BILAL).ok).toBe(true);
+      expect(desk.getFamily(BILAL.cnic)?.status).toBe("not_eligible");
+
+      // When ration is requested for his CNIC on 2026-12-14
+      const result = desk.distribute(BILAL.cnic, "2026-12-14");
+
+      // Then it is refused with "not eligible" and nothing changes
+      const error = expectFailure(result);
+      expect(error).toMatch(/not eligible/i);
+      expect(result).not.toHaveProperty("slip");
+      expect(desk.getStock()).toEqual(FULL_STOCK);
+      expect(desk.getFamily(BILAL.cnic)?.status).toBe("not_eligible");
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toHaveLength(0);
+      // The refused attempt consumes slip number 1
+      expect(saved.nextSlip).toBe(2);
+    });
+  });
+
+  describe("R17: unregistered CNIC refused", () => {
+    it("R17-a: unknown CNIC refused with not registered, no full CNIC, nothing changes", () => {
+      // Given only Ali Khan is registered
+      const desk = deskWithAli();
+      const unknownCnic = "42999-9999999-9";
+
+      // When ration is requested with the unregistered CNIC on 2026-12-14
+      const result = desk.distribute(unknownCnic, "2026-12-14");
+
+      // Then it is refused with "not registered" and the message shows no full CNIC
+      const error = expectFailure(result);
+      expect(error).toMatch(/not registered/i);
+      expect(error).not.toContain(unknownCnic);
+      expect(error).not.toContain("9999999");
+      expect(error).not.toContain(ALI.cnic);
+      if (error.includes("42999-")) {
+        expect(error).toContain("42999-*******-9");
+      }
+      expect(result).not.toHaveProperty("slip");
+
+      // And nothing changes apart from consuming slip number 1
+      expect(desk.getStock()).toEqual(FULL_STOCK);
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toHaveLength(0);
+      expect(saved.nextSlip).toBe(2);
+    });
+
+    it("R17-b: malformed CNIC refused with not registered and nothing changes", () => {
+      // Given CNIC "12345" is malformed and not registered at the desk
+      const desk = deskWithAli();
+
+      // When ration is requested with it on 2026-12-14
+      const result = desk.distribute("12345", "2026-12-14");
+
+      // Then it is refused with "not registered" and nothing changes
+      const error = expectFailure(result);
+      expect(error).toMatch(/not registered/i);
+      expect(result).not.toHaveProperty("slip");
+      expect(desk.getStock()).toEqual(FULL_STOCK);
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toHaveLength(0);
+      // The refused attempt consumes slip number 1
+      expect(saved.nextSlip).toBe(2);
+    });
+  });
+
   describe("R18: once per calendar month", () => {
     it("R18-a: second ration in same calendar month refused with already received", () => {
       // Given Ali Khan received ration on 2026-12-05
