@@ -173,6 +173,15 @@ describe("01 Families", () => {
       expectSuccess(desk.registerFamily(validInput({ phone: " 03001234567 " })));
       expect(desk.getFamily("42101-1234567-1")?.phone).toBe("03001234567");
     });
+
+    it("R3: phone with a dash refused", () => {
+      const desk = createRationDesk();
+      const error = expectFailure(
+        desk.registerFamily(validInput({ phone: "0300-1234567" })),
+      );
+      expect(error).toMatch(/phone/i);
+      expect(desk.getFamily("42101-1234567-1")).toBeUndefined();
+    });
   });
 
   describe("R4: area", () => {
@@ -204,6 +213,13 @@ describe("01 Families", () => {
       const desk = createRationDesk();
       expectSuccess(desk.registerFamily(validInput({ area: "  Orangi  " })));
       expect(desk.getFamily("42101-1234567-1")?.area).toBe("Orangi");
+    });
+
+    it("R4: blank area refused", () => {
+      const desk = createRationDesk();
+      const error = expectFailure(desk.registerFamily(validInput({ area: "" })));
+      expect(error).toMatch(/area/i);
+      expect(desk.getFamily("42101-1234567-1")).toBeUndefined();
     });
   });
 
@@ -252,6 +268,13 @@ describe("01 Families", () => {
       expect(error).toMatch(/members?/i);
       expect(desk.getFamily("42101-1234567-1")).toBeUndefined();
     });
+
+    it("R5: negative members refused", () => {
+      const desk = createRationDesk();
+      const error = expectFailure(desk.registerFamily(validInput({ members: -1 })));
+      expect(error).toMatch(/members?/i);
+      expect(desk.getFamily("42101-1234567-1")).toBeUndefined();
+    });
   });
 
   describe("R6: monthly income", () => {
@@ -295,6 +318,14 @@ describe("01 Families", () => {
       );
       expect(result.status).toBe("not_eligible");
     });
+
+    it("R6: very large income accepted as not eligible", () => {
+      const desk = createRationDesk();
+      const result = expectSuccess(
+        desk.registerFamily(validInput({ income: 1_000_000_000, members: 4 })),
+      );
+      expect(result.status).toBe("not_eligible");
+    });
   });
 
   describe("R7: duplicate CNIC", () => {
@@ -329,6 +360,22 @@ describe("01 Families", () => {
       );
       expect(desk.getFamily("42101-1234567-1")).toBeDefined();
       expect(desk.getFamily("42201-7654321-2")).toBeDefined();
+    });
+
+    it("R7: duplicate CNIC after reload refused", () => {
+      const desk = createRationDesk();
+      expectSuccess(desk.registerFamily(validInput()));
+
+      const reloaded = createRationDesk(desk.getData());
+      const error = expectFailure(
+        reloaded.registerFamily(
+          validInput({ name: "Sara Ahmed", phone: "03111234567" }),
+        ),
+      );
+
+      expect(error).toMatch(/cnic/i);
+      expect(error).toMatch(/already|registered|duplicate/i);
+      expect(reloaded.getFamily("42101-1234567-1")?.name).toBe("Ali Khan");
     });
   });
 
@@ -423,6 +470,10 @@ describe("01 Families", () => {
         expect(error).toContain("42101-*******-1");
       }
     });
+
+    it("R9: maskCnic uses exactly seven asterisks", () => {
+      expect(maskCnic("99999-0000000-9")).toBe("99999-*******-9");
+    });
   });
 
   describe("R10: failed registrations save nothing", () => {
@@ -432,6 +483,29 @@ describe("01 Families", () => {
         desk.registerFamily(validInput({ phone: "0300123456" })),
       );
       expect(error).toMatch(/phone/i);
+      expect(desk.getFamily("42101-1234567-1")).toBeUndefined();
+    });
+
+    it("R10: failed phone check leaves existing family unchanged", () => {
+      const desk = createRationDesk();
+      expectSuccess(desk.registerFamily(validInput()));
+      const before = desk.getFamily("42101-1234567-1");
+      const error = expectFailure(
+        desk.registerFamily(
+          validInput({ cnic: "42201-7654321-2", phone: "0300123456" }),
+        ),
+      );
+      expect(error).toMatch(/phone/i);
+      expect(desk.getFamily("42101-1234567-1")).toEqual(before);
+      expect(desk.getFamily("42201-7654321-2")).toBeUndefined();
+    });
+
+    it("R10: failed area check saves nothing", () => {
+      const desk = createRationDesk();
+      const error = expectFailure(
+        desk.registerFamily(validInput({ area: "Gulshan-e-Iqbal" })),
+      );
+      expect(error).toMatch(/area/i);
       expect(desk.getFamily("42101-1234567-1")).toBeUndefined();
     });
 
@@ -473,6 +547,45 @@ describe("01 Families", () => {
         desk.registerFamily(validInput({ cnic: "42201-7654321-2" })),
       );
       expect(desk.getFamily("42201-7654321-2")).toBeDefined();
+    });
+
+    it("R10: failed area attempt does not reserve CNIC", () => {
+      const desk = createRationDesk();
+      const error = expectFailure(
+        desk.registerFamily(
+          validInput({ cnic: "42201-7654321-2", area: "Gulshan-e-Iqbal" }),
+        ),
+      );
+      expect(error).toMatch(/area/i);
+      expect(desk.getFamily("42201-7654321-2")).toBeUndefined();
+
+      expectSuccess(
+        desk.registerFamily(validInput({ cnic: "42201-7654321-2" })),
+      );
+      expect(desk.getFamily("42201-7654321-2")).toBeDefined();
+    });
+  });
+
+  describe("Contract: saved data and isolation", () => {
+    it("Contract: saved families reload into a new desk", () => {
+      const desk = createRationDesk();
+      expectSuccess(desk.registerFamily(validInput()));
+      const saved = desk.getData();
+      const before = desk.getFamily("42101-1234567-1");
+
+      const reloaded = createRationDesk(saved);
+
+      expect(reloaded.getFamily("42101-1234567-1")).toEqual(before);
+    });
+
+    it("Contract: two desks keep separate families", () => {
+      const first = createRationDesk();
+      const second = createRationDesk();
+
+      expectSuccess(first.registerFamily(validInput()));
+
+      expect(first.getFamily("42101-1234567-1")).toBeDefined();
+      expect(second.getFamily("42101-1234567-1")).toBeUndefined();
     });
   });
 });

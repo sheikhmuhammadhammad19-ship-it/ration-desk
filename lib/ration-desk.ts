@@ -53,9 +53,50 @@ export type RationDesk = {
   getData(): DeskData;
 };
 
+const CNIC_FORMAT = /^\d{5}-\d{7}-\d{1}$/;
+const PHONE_FORMAT = /^03\d{9}$/;
+
+type DeskState = {
+  families: Family[];
+};
+
+function trimText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isFamily(value: unknown): value is Family {
+  if (!value || typeof value !== "object") return false;
+  const family = value as Record<string, unknown>;
+  return (
+    typeof family.name === "string" &&
+    typeof family.cnic === "string" &&
+    typeof family.phone === "string" &&
+    typeof family.area === "string" &&
+    typeof family.members === "number" &&
+    typeof family.income === "number" &&
+    (family.status === "eligible" ||
+      family.status === "review" ||
+      family.status === "not_eligible")
+  );
+}
+
+function readSavedFamilies(saved: DeskData): Family[] {
+  if (!saved || typeof saved !== "object") return [];
+  const families = (saved as { families?: unknown }).families;
+  if (!Array.isArray(families)) return [];
+  return families.filter(isFamily).map((family) => ({ ...family }));
+}
+
+function statusFor(income: number, members: number): Status {
+  if (income <= 8000 * members) return "eligible";
+  if (income <= 12000 * members) return "review";
+  return "not_eligible";
+}
+
 /** Hides the middle of a CNIC: "42101-1234567-1" becomes "42101-*******-1". */
 export function maskCnic(cnic: string): string {
-  throw new Error("Not built yet");
+  const trimmed = trimText(cnic);
+  return `${trimmed.slice(0, 5)}-*******-${trimmed.slice(-1)}`;
 }
 
 /**
@@ -63,5 +104,112 @@ export function maskCnic(cnic: string): string {
  * Each desk keeps its own data: two desks never share families, stock or slips.
  */
 export function createRationDesk(saved?: DeskData): RationDesk {
-  throw new Error("Not built yet");
+  const state: DeskState = { families: readSavedFamilies(saved) };
+
+  return {
+    registerFamily(input: FamilyInput): Result<{ status: Status }> {
+      const name = trimText(input?.name);
+      if (!name) {
+        return { ok: false, error: "Head name is required." };
+      }
+
+      const cnic = trimText(input?.cnic);
+      if (!CNIC_FORMAT.test(cnic)) {
+        return {
+          ok: false,
+          error: "CNIC must be 5 digits, dash, 7 digits, dash, 1 digit.",
+        };
+      }
+      if (state.families.some((family) => family.cnic === cnic)) {
+        return { ok: false, error: "This CNIC is already registered." };
+      }
+
+      const phone = trimText(input?.phone);
+      if (!PHONE_FORMAT.test(phone)) {
+        return {
+          ok: false,
+          error: "Phone must be 11 digits and start with 03.",
+        };
+      }
+
+      const area = trimText(input?.area);
+      if (!AREAS.some((allowed) => allowed === area)) {
+        return {
+          ok: false,
+          error: "Area must be one of: Naya Nazimabad, Orangi, Korangi, Lyari, Malir.",
+        };
+      }
+
+      const members = input?.members;
+      if (
+        typeof members !== "number" ||
+        !Number.isInteger(members) ||
+        members < 1 ||
+        members > 20
+      ) {
+        return {
+          ok: false,
+          error: "Family members must be a whole number from 1 to 20.",
+        };
+      }
+
+      const income = input?.income;
+      if (typeof income !== "number" || !Number.isFinite(income)) {
+        return {
+          ok: false,
+          error: "Income must be a whole number of rupees.",
+        };
+      }
+      if (income < 0) {
+        return { ok: false, error: "Income cannot be negative." };
+      }
+      if (!Number.isInteger(income)) {
+        return {
+          ok: false,
+          error: "Income must be a whole number of rupees.",
+        };
+      }
+
+      const family: Family = {
+        name,
+        cnic,
+        phone,
+        area,
+        members,
+        income,
+        status: statusFor(income, members),
+      };
+      state.families.push(family);
+      return { ok: true, status: family.status };
+    },
+
+    getFamily(cnic: string): Family | undefined {
+      const wanted = trimText(cnic);
+      return state.families.find((family) => family.cnic === wanted);
+    },
+
+    addStock(): Result {
+      throw new Error("Not built yet");
+    },
+
+    getStock(): Record<Item, number> {
+      throw new Error("Not built yet");
+    },
+
+    getLowStockItems(): Item[] {
+      throw new Error("Not built yet");
+    },
+
+    distribute(): Result<{ slip: string; package: Record<Item, number> }> {
+      throw new Error("Not built yet");
+    },
+
+    getMonthlyReport(): MonthlyReport {
+      throw new Error("Not built yet");
+    },
+
+    getData(): DeskData {
+      return { families: state.families.map((family) => ({ ...family })) };
+    },
+  };
 }
