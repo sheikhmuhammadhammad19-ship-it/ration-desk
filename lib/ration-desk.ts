@@ -57,9 +57,20 @@ const CNIC_FORMAT = /^\d{5}-\d{7}-\d{1}$/;
 const PHONE_FORMAT = /^03\d{9}$/;
 const LOW_STOCK_LEVEL = 5;
 
+type Package = Record<Item, number>;
+
+type Ration = {
+  cnic: string;
+  date: string;
+  slip: string;
+  package: Package;
+};
+
 type DeskState = {
   families: Family[];
   stock: Record<Item, number>;
+  rations: Ration[];
+  nextSlip: number;
 };
 
 function emptyStock(): Record<Item, number> {
@@ -117,6 +128,61 @@ function readSavedFamilies(saved: DeskData): Family[] {
   return families.filter(isFamily).map((family) => ({ ...family }));
 }
 
+function isRation(value: unknown): value is Ration {
+  if (!value || typeof value !== "object") return false;
+  const ration = value as Record<string, unknown>;
+  if (
+    typeof ration.cnic !== "string" ||
+    ration.cnic.trim().length === 0 ||
+    typeof ration.date !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(ration.date) ||
+    typeof ration.slip !== "string" ||
+    !/^[1-9]\d*$/.test(ration.slip)
+  ) {
+    return false;
+  }
+  const pkg = ration.package;
+  if (!pkg || typeof pkg !== "object") return false;
+  return ITEMS.every((item) => {
+    const quantity = (pkg as Record<string, unknown>)[item];
+    return (
+      typeof quantity === "number" &&
+      Number.isInteger(quantity) &&
+      quantity > 0
+    );
+  });
+}
+
+function readSavedRations(saved: DeskData): Ration[] {
+  if (!saved || typeof saved !== "object") return [];
+  const rations = (saved as { rations?: unknown }).rations;
+  if (!Array.isArray(rations)) return [];
+  return rations.filter(isRation).map((ration) => ({
+    cnic: ration.cnic,
+    date: ration.date,
+    slip: ration.slip,
+    package: { ...ration.package },
+  }));
+}
+
+function readSavedNextSlip(saved: DeskData, rations: Ration[]): number {
+  const highestSavedSlip = rations.reduce((highest, ration) => {
+    const slipNumber = Number(ration.slip);
+    return Number.isSafeInteger(slipNumber) && slipNumber > highest
+      ? slipNumber
+      : highest;
+  }, 0);
+
+  let savedNext = 0;
+  if (saved && typeof saved === "object") {
+    const value = (saved as { nextSlip?: unknown }).nextSlip;
+    if (typeof value === "number" && Number.isSafeInteger(value) && value >= 1) {
+      savedNext = value;
+    }
+  }
+  return Math.max(savedNext, highestSavedSlip + 1);
+}
+
 function statusFor(income: number, members: number): Status {
   if (income <= 8000 * members) return "eligible";
   if (income <= 12000 * members) return "review";
@@ -134,10 +200,24 @@ export function maskCnic(cnic: string): string {
  * Each desk keeps its own data: two desks never share families, stock or slips.
  */
 export function createRationDesk(saved?: DeskData): RationDesk {
+  const rations = readSavedRations(saved);
   const state: DeskState = {
     families: readSavedFamilies(saved),
     stock: readSavedStock(saved),
+    rations,
+    nextSlip: readSavedNextSlip(saved, rations),
   };
+
+  function getFamily(cnic: string): Family | undefined {
+    const wanted = trimText(cnic);
+    return state.families.find((family) => family.cnic === wanted);
+  }
+
+  function consumeSlipNumber(): string {
+    const slip = String(state.nextSlip);
+    state.nextSlip += 1;
+    return slip;
+  }
 
   return {
     registerFamily(input: FamilyInput): Result<{ status: Status }> {
@@ -216,10 +296,7 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return { ok: true, status: family.status };
     },
 
-    getFamily(cnic: string): Family | undefined {
-      const wanted = trimText(cnic);
-      return state.families.find((family) => family.cnic === wanted);
-    },
+    getFamily,
 
     addStock(item: string, quantity: number): Result {
       const name = trimText(item);
@@ -251,8 +328,19 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return ITEMS.filter((item) => state.stock[item] <= LOW_STOCK_LEVEL);
     },
 
-    distribute(): Result<{ slip: string; package: Record<Item, number> }> {
-      throw new Error("Not built yet");
+    distribute(
+      cnic: string,
+      date: string,
+    ): Result<{ slip: string; package: Record<Item, number> }> {
+      consumeSlipNumber();
+      const family = getFamily(cnic);
+      if (!family) {
+        return { ok: false, error: "This CNIC is not registered." };
+      }
+      if (family.status !== "eligible") {
+        return { ok: false, error: "This family is not eligible." };
+      }
+      return { ok: false, error: `Distribution is not built yet (${date}).` };
     },
 
     getMonthlyReport(): MonthlyReport {
@@ -263,6 +351,13 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return {
         families: state.families.map((family) => ({ ...family })),
         stock: { ...state.stock },
+        rations: state.rations.map((ration) => ({
+          cnic: ration.cnic,
+          date: ration.date,
+          slip: ration.slip,
+          package: { ...ration.package },
+        })),
+        nextSlip: state.nextSlip,
       };
     },
   };
