@@ -239,6 +239,13 @@ export function createRationDesk(saved?: DeskData): RationDesk {
     return slip;
   }
 
+  function hasReceivedInMonth(cnic: string, date: string): boolean {
+    const month = date.slice(0, 7);
+    return state.rations.some(
+      (ration) => ration.cnic === cnic && ration.date.slice(0, 7) === month,
+    );
+  }
+
   function hasEnoughStock(pkg: Package): boolean {
     return ITEMS.every((item) => state.stock[item] >= pkg[item]);
   }
@@ -369,6 +376,12 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       }
       if (family.status !== "eligible") {
         return { ok: false, error: "This family is not eligible." };
+      }
+      if (hasReceivedInMonth(family.cnic, date)) {
+        return {
+          ok: false,
+          error: "This family has already received this month's ration.",
+        };
       }
 
       const rationPackage = packageFor(family.members);
