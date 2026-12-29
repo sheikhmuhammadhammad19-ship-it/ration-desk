@@ -38,6 +38,15 @@ const SARA_LARGE = {
   income: 40000,
 };
 
+const NADIA = {
+  name: "Nadia Hussain",
+  cnic: "42401-2222222-4",
+  phone: "03331234567",
+  area: "Lyari",
+  members: 3,
+  income: 20000,
+};
+
 const FULL_STOCK: Record<Item, number> = {
   flour: 100,
   rice: 100,
@@ -449,6 +458,213 @@ describe("03 Distribution", () => {
       expect(saved.rations).toHaveLength(1);
       // The refused attempt consumes slip number 2
       expect(saved.nextSlip).toBe(3);
+    });
+  });
+
+  describe("R20: giving ration reduces stock", () => {
+    it("R20-a: 4-member ration reduces stock by Small amounts", () => {
+      // Given Ali Khan has 4 members and stock is flour 50, rice 30, sugar 10, oil 10, daal 10
+      const desk = deskWithAli({
+        flour: 50,
+        rice: 30,
+        sugar: 10,
+        oil: 10,
+        daal: 10,
+      });
+
+      // When ration is given on 2026-12-14
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then stock goes down by the Small amounts
+      const accepted = expectSuccess(result);
+      expect(accepted.package).toEqual(SMALL_PACKAGE);
+      expect(desk.getStock()).toEqual({
+        flour: 40,
+        rice: 25,
+        sugar: 8,
+        oil: 8,
+        daal: 8,
+      });
+    });
+
+    it("R20-b: 5-member ration reduces stock by Large amounts", () => {
+      // Given Sara Ahmed has 5 members and stock is flour 50, rice 30, sugar 10, oil 10, daal 10
+      const desk = createRationDesk();
+      expect(desk.registerFamily(SARA_LARGE).ok).toBe(true);
+      setStock(desk, { flour: 50, rice: 30, sugar: 10, oil: 10, daal: 10 });
+
+      // When ration is given on 2026-12-14
+      const result = desk.distribute(SARA_LARGE.cnic, "2026-12-14");
+
+      // Then stock goes down by the Large amounts
+      const accepted = expectSuccess(result);
+      expect(accepted.package).toEqual(LARGE_PACKAGE);
+      expect(desk.getStock()).toEqual({
+        flour: 30,
+        rice: 20,
+        sugar: 6,
+        oil: 6,
+        daal: 6,
+      });
+    });
+
+    it("R20-c: ration can reduce stock to 0 and never below 0", () => {
+      // Given Ali Khan has 4 members and stock is flour 10, rice 6, sugar 3, oil 2, daal 4
+      const desk = deskWithAli({
+        flour: 10,
+        rice: 6,
+        sugar: 3,
+        oil: 2,
+        daal: 4,
+      });
+
+      // When ration is given on 2026-12-14
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then each item goes down by the Small amount and none is below 0
+      expectSuccess(result);
+      expect(desk.getStock()).toEqual({
+        flour: 0,
+        rice: 1,
+        sugar: 1,
+        oil: 0,
+        daal: 2,
+      });
+      expect(Object.values(desk.getStock()).every((quantity) => quantity >= 0)).toBe(
+        true,
+      );
+    });
+  });
+
+  describe("R21: slip numbers", () => {
+    it("R21-a: first successful ration gets slip 1", () => {
+      // Given no ration attempt has been made
+      const desk = deskWithAli();
+
+      // When the first successful ration is given on 2026-12-14
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then its slip number is 1
+      const accepted = expectSuccess(result);
+      expect(accepted.slip).toBe("1");
+    });
+
+    it("R21-b: second successful ration gets slip 2", () => {
+      // Given Ali Khan received ration with slip number 1
+      const desk = deskWithAli();
+      expect(desk.registerFamily(SARA_LARGE).ok).toBe(true);
+      const first = expectSuccess(desk.distribute(ALI.cnic, "2026-12-14"));
+      expect(first.slip).toBe("1");
+
+      // When Sara Ahmed receives ration on 2026-12-14
+      const second = desk.distribute(SARA_LARGE.cnic, "2026-12-14");
+
+      // Then her slip number is 2
+      const accepted = expectSuccess(second);
+      expect(accepted.slip).toBe("2");
+    });
+
+    it("R21-c: refusal consumes slip 1 and next success gets slip 2", () => {
+      // Given Ali Khan's request on 2026-12-14 was refused for not enough stock
+      const desk = deskWithAli({
+        flour: 9,
+        rice: 5,
+        sugar: 2,
+        oil: 2,
+        daal: 2,
+      });
+      const refused = desk.distribute(ALI.cnic, "2026-12-14");
+      expect(expectFailure(refused)).toMatch(/not enough stock/i);
+
+      // And stock is now flour 10 kg, rice 5 kg, sugar 2 kg, oil 2 litres, daal 2 kg
+      expect(desk.addStock("flour", 1).ok).toBe(true);
+
+      // When Ali Khan receives ration on 2026-12-15
+      const result = desk.distribute(ALI.cnic, "2026-12-15");
+
+      // Then his slip number is 2
+      const accepted = expectSuccess(result);
+      expect(accepted.slip).toBe("2");
+    });
+
+    it("R21-d: slip numbering continues from 31 Dec to 1 Jan without reset", () => {
+      // Given the desk's first successful ration was given on 2026-12-31 with slip 1
+      const desk = deskWithAli();
+      expect(desk.registerFamily(SARA_LARGE).ok).toBe(true);
+      const first = expectSuccess(desk.distribute(ALI.cnic, "2026-12-31"));
+      expect(first.slip).toBe("1");
+
+      // When Sara Ahmed receives ration on 2027-01-01
+      const second = desk.distribute(SARA_LARGE.cnic, "2027-01-01");
+
+      // Then her slip number is 2 because numbering does not reset
+      const accepted = expectSuccess(second);
+      expect(accepted.slip).toBe("2");
+    });
+
+    it("R21-e: two refusals consume 1 and 2 and next success gets slip 3", () => {
+      // Given an unregistered CNIC is refused, then review family Sara Ahmed is refused
+      const desk = deskWithAli();
+      expect(desk.registerFamily(SARA).ok).toBe(true);
+      expect(expectFailure(desk.distribute("42999-9999999-9", "2026-12-14"))).toMatch(
+        /not registered/i,
+      );
+      expect(expectFailure(desk.distribute(SARA.cnic, "2026-12-14"))).toMatch(
+        /not eligible/i,
+      );
+
+      // When the next successful ration is given on 2026-12-14
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then its slip number is 3
+      const accepted = expectSuccess(result);
+      expect(accepted.slip).toBe("3");
+    });
+
+    it("R21-f: slip numbering continues after saved data is reloaded", () => {
+      // Given successful rations were given slip numbers 1 and 2
+      const desk = deskWithAli();
+      expect(desk.registerFamily(SARA_LARGE).ok).toBe(true);
+      expect(desk.registerFamily(NADIA).ok).toBe(true);
+      expect(expectSuccess(desk.distribute(ALI.cnic, "2026-12-14")).slip).toBe("1");
+      expect(
+        expectSuccess(desk.distribute(SARA_LARGE.cnic, "2026-12-14")).slip,
+      ).toBe("2");
+
+      // When the desk is closed and opened again with its saved data
+      const reloaded = createRationDesk(desk.getData());
+      expect(reloaded.getFamily(NADIA.cnic)?.name).toBe(NADIA.name);
+      expect(reloaded.getStock()).toEqual(desk.getStock());
+
+      // And the next successful ration is given
+      const result = reloaded.distribute(NADIA.cnic, "2026-12-14");
+
+      // Then its slip number is 3
+      const accepted = expectSuccess(result);
+      expect(accepted.slip).toBe("3");
+    });
+
+    it("R21-g: refusal when next slip is 7 consumes 7 and next success gets slip 8", () => {
+      // Given the next slip number is 7
+      const desk = deskWithAli();
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        expect(
+          expectFailure(desk.distribute("42999-9999999-9", "2026-12-14")),
+        ).toMatch(/not registered/i);
+      }
+      expect((desk.getData() as SavedDistribution).nextSlip).toBe(7);
+
+      // When an unknown CNIC is refused
+      const refused = desk.distribute("42999-9999999-9", "2026-12-14");
+      expect(expectFailure(refused)).toMatch(/not registered/i);
+      expect(refused).not.toHaveProperty("slip");
+
+      // And an eligible family then receives ration
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then the refusal consumed 7 and the successful ration gets slip 8
+      const accepted = expectSuccess(result);
+      expect(accepted.slip).toBe("8");
     });
   });
 });
