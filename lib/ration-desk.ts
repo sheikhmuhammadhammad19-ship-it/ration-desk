@@ -55,10 +55,40 @@ export type RationDesk = {
 
 const CNIC_FORMAT = /^\d{5}-\d{7}-\d{1}$/;
 const PHONE_FORMAT = /^03\d{9}$/;
+const LOW_STOCK_LEVEL = 5;
 
 type DeskState = {
   families: Family[];
+  stock: Record<Item, number>;
 };
+
+function emptyStock(): Record<Item, number> {
+  return { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
+}
+
+function isItem(value: unknown): value is Item {
+  return typeof value === "string" && ITEMS.some((item) => item === value);
+}
+
+function readSavedStock(saved: DeskData): Record<Item, number> {
+  const stock = emptyStock();
+  if (!saved || typeof saved !== "object") return stock;
+  const rawStock = (saved as { stock?: unknown }).stock;
+  if (!rawStock || typeof rawStock !== "object") return stock;
+
+  for (const item of ITEMS) {
+    const value = (rawStock as Record<string, unknown>)[item];
+    if (
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      Number.isInteger(value) &&
+      value >= 0
+    ) {
+      stock[item] = value;
+    }
+  }
+  return stock;
+}
 
 function trimText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -104,7 +134,10 @@ export function maskCnic(cnic: string): string {
  * Each desk keeps its own data: two desks never share families, stock or slips.
  */
 export function createRationDesk(saved?: DeskData): RationDesk {
-  const state: DeskState = { families: readSavedFamilies(saved) };
+  const state: DeskState = {
+    families: readSavedFamilies(saved),
+    stock: readSavedStock(saved),
+  };
 
   return {
     registerFamily(input: FamilyInput): Result<{ status: Status }> {
@@ -188,16 +221,34 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return state.families.find((family) => family.cnic === wanted);
     },
 
-    addStock(): Result {
-      throw new Error("Not built yet");
+    addStock(item: string, quantity: number): Result {
+      const name = trimText(item);
+      if (!isItem(name)) {
+        return {
+          ok: false,
+          error: "Unknown item. Choose one of: flour, rice, sugar, oil, daal.",
+        };
+      }
+      if (typeof quantity !== "number" || !Number.isFinite(quantity)) {
+        return { ok: false, error: "Quantity must be a whole number above 0." };
+      }
+      if (!Number.isInteger(quantity)) {
+        return { ok: false, error: "Quantity must be a whole number." };
+      }
+      if (quantity <= 0) {
+        return { ok: false, error: "Quantity must be a whole number above 0." };
+      }
+
+      state.stock[name] += quantity;
+      return { ok: true };
     },
 
     getStock(): Record<Item, number> {
-      throw new Error("Not built yet");
+      return { ...state.stock };
     },
 
     getLowStockItems(): Item[] {
-      throw new Error("Not built yet");
+      return ITEMS.filter((item) => state.stock[item] <= LOW_STOCK_LEVEL);
     },
 
     distribute(): Result<{ slip: string; package: Record<Item, number> }> {
@@ -209,7 +260,10 @@ export function createRationDesk(saved?: DeskData): RationDesk {
     },
 
     getData(): DeskData {
-      return { families: state.families.map((family) => ({ ...family })) };
+      return {
+        families: state.families.map((family) => ({ ...family })),
+        stock: { ...state.stock },
+      };
     },
   };
 }

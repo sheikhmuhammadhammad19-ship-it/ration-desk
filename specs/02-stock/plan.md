@@ -70,6 +70,19 @@ The `/stock` screen shows the five items with their current amount and unit (kg 
 | Contract: saved stock reloads into a new desk | Saved data from `getData()` | tests/02-stock.test.ts |
 | Contract: two desks keep separate stock | `createRationDesk` isolation | tests/02-stock.test.ts |
 
+### Manual browser checks on `/stock`
+
+Run `npm run dev` and open http://localhost:3000/stock.
+
+| Criterion | Steps | Pass when |
+|---|---|---|
+| R11-b | Look at the stock list for all five items. | Flour, rice, sugar and daal each show their amount in `kg`; oil shows its amount in `litres`. No other unit is shown. |
+| R13-a | Look at the package reference section and read the Small package. | Small is labelled for 1 to 4 members and shows flour 10 kg, rice 5 kg, sugar 2 kg, oil 2 litres, daal 2 kg (covers a family of 4). |
+| R13-b | In the same reference section, read the Large package. | Large is labelled for 5 or more members and shows flour 20 kg, rice 10 kg, sugar 4 kg, oil 4 litres, daal 4 kg (covers a family of 5). |
+| R13-c | Check the member range shown with the Small package. | The Small range includes 1 member and its contents match R13-a. |
+| R13-d | Check the member range shown with the Large package. | The Large range includes 20 members (5 or more) and its contents match R13-b. |
+| R13-e | Add 15 kg of flour using the add form, note all five stock values, then read both package sections. Check the stock values again. | Both package references are visible and all five stock values are unchanged; flour is still 15 kg. |
+
 ## 7. Risks
 - The R14 low-stock level and "at the level" rule are still open in spec section 7. Do not implement a guessed level; tasks 3 and 4 wait for the client answer.
 - R13 package contents and R11-b units have no contract function. They are checked manually on `/stock`; automated tests would need an approved contract change first.

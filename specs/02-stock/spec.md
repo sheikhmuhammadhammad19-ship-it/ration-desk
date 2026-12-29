@@ -1,7 +1,7 @@
 # Spec: Stock
 
 - Feature: 02 Stock
-- Status: Draft
+- Status: Done
 
 > A spec says WHAT and WHY. No code, file names or libraries.
 
@@ -83,10 +83,11 @@ Unless a criterion says otherwise, all five items start at 0 kg or 0 litres.
 | What are the contents of the Small and Large packages? | Small (1 to 4 members): flour 10 kg, rice 5 kg, sugar 2 kg, oil 2 litres, daal 2 kg. Large (5 or more members): flour 20 kg, rice 10 kg, sugar 4 kg, oil 4 litres, daal 4 kg. |
 | Must a stock quantity be a whole number above 0? | Yes. Zero, negative numbers and decimal numbers are refused, and a refused add changes nothing. |
 | Does the low-stock warning name every item that is running low? | Yes. The warning names every item that is running low. |
-| What is the low-stock level for each item (in kg or litres)? | Open question: not answered by the client yet. |
-| Does stock exactly at the low level count as running low, or only stock below it? | Open question: not answered by the client yet. |
-| Should the running-low warning appear before any stock is added, when every item is at 0? | Open question: not answered by the client yet. |
+| What is the low-stock level for each item (in kg or litres)? | 5 kg or 5 litres for every item (flour, rice, sugar, oil and daal). |
+| Does stock exactly at the low level count as running low, or only stock below it? | Yes, stock at or below the low level counts as running low. |
+| Should the running-low warning appear before any stock is added, when every item is at 0? | Yes, show the warning, naming all five items. |
 | Is there a maximum stock quantity? | Open question: not answered by the client yet. |
 
 ## 8. Change log
 - v1 (2026-12-29): first version
+- v2 (2026-12-29): client confirmed low-stock level 5 for every item, at-level counts as low, and warning shows at 0

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createRationDesk, ITEMS } from "@/lib/ration-desk";
 import type { Item, RationDesk, Result } from "@/lib/ration-desk";
 
-// R14: low-stock level chosen as 5 or less for every item (in kg or litres).
+// R14: client-confirmed low-stock level is 5 kg or 5 litres for every item,
+// and stock at or below that level counts as running low.
 const LOW_LEVEL = 5;
 
 // R11-b and R13 are display-only rules with no public desk function; these
@@ -316,6 +317,17 @@ describe("02 Stock", () => {
 
       // Then the warning names flour and oil and does not name rice
       expect([...lowItems].sort()).toEqual(["flour", "oil"]);
+    });
+
+    it("R14: warning shows when every item is at 0", () => {
+      // Given no stock has been added, so every item is at 0
+      const desk = createRationDesk();
+
+      // When the volunteer views stock
+      const lowItems = desk.getLowStockItems();
+
+      // Then every item is named as running low
+      expect([...lowItems].sort()).toEqual([...ITEMS].sort());
     });
   });
 

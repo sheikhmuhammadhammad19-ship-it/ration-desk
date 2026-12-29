@@ -1,29 +1,16 @@
 # AGENTS.md: rules for AI in this project
 
 ## 1. About the project
-<<<<<<< HEAD
 A simple web app for a welfare ration desk in Karachi.
 Volunteers register families, add stock and give out monthly ration.
 A supervisor checks "review" cases. Used at the desk, not at home.
-=======
-<!-- 2 or 3 lines: what is this app, and who uses it? -->
-- Ration Desk is a simple web app for a welfare desk in Karachi.
-- Volunteers use it at the desk to register families, track stock, give out ration, and view monthly reports; supervisors use it to check cases and reports.
->>>>>>> f516dbf (AGENTS.md: rules for AI)
 
 ## 2. Tech and folders
 - Next.js (App Router) with TypeScript. Tests with Vitest.
-<<<<<<< HEAD
 - `app/`: screens only (React, App Router). One folder per feature, e.g. `app/families/`.
 - `lib/`: all business rules. `lib/ration-desk.ts` is the contract. No React, no storage here.
 - `tests/`: Vitest files named `NN-feature.test.ts`, e.g. `tests/01-families.test.ts`. Keep `setup.test.ts`.
 - `specs/`: one folder per feature (`01-families/`) with `spec.md`, `plan.md`, `tasks.md`. Copy `_templates/`, never `_example-*`.
-=======
-- `app/` — pages, layouts, and UI components only.
-- `lib/` — business rules and data helpers; no React, browser storage, or database code.
-- `tests/` — Vitest tests, grouped to match the rules in `lib/` and the specs.
-- `specs/` — feature specs and change cards; read the relevant spec before coding.
->>>>>>> f516dbf (AGENTS.md: rules for AI)
 
 ## 3. Commands
 - Install: `npm install`
@@ -32,7 +19,6 @@ A supervisor checks "review" cases. Used at the desk, not at home.
 - Check the build: `npm run build`
 
 ## 4. How we work
-<<<<<<< HEAD
 - Read the brief rule and the feature's spec before writing any code.
 - Build in the brief's order: 1 Families, 2 Stock, 3 Distribution, 4 Report. One task at a time; stop and show the result after each.
 - Spec → plan → tasks → test → code. Tick a task only when its "Done when" check passes.
@@ -70,50 +56,6 @@ A supervisor checks "review" cases. Used at the desk, not at home.
 - `npm run build` passes and the screen works by hand in the browser.
 - Only the files listed in the task changed, and the task is ticked in `tasks.md`.
 - When a feature finishes: set its spec status to Done and tick its box in `README.md`.
-=======
-<!-- The order AI must follow. Example: read the spec first, one task at a time, stop after each task. -->
-- Read `CLIENT-BRIEF.md`, `AGENTS.md`, and the relevant spec before starting any task.
-- Do one task at a time; stop and report after each task.
-- If a requirement is missing or unclear, ask instead of guessing.
-- Read existing code and tests before editing; keep changes small and focused on the task.
-
-## 5. Code rules
-<!-- Example: keep business rules in lib/ only. Small functions. Simple names. -->
-- Keep all business rules in `lib/`; `app/` should only call them and show results.
-- Keep functions small, pure where possible, and give them plain names.
-- Keep every exported name, input, and return type in `lib/ration-desk.ts` unchanged.
-- Return results from `lib/ration-desk.ts`; never show messages or touch the screen from it.
-- Ask before adding a package or changing shared config.
-
-## 6. Testing rules
-<!-- Example: every rule in the spec has a test. Never delete or skip a test to make it pass. -->
-- Write a test for every rule in the brief or spec, including error and edge cases.
-- Run `npm test` after every change.
-- Never delete, skip, or weaken a test to make it pass; fix the code instead.
-- Use only made-up test data.
-
-## 7. Git rules
-<!-- Example: one branch per feature. Never push straight to main. Commit message style. -->
-- Use one branch per feature or task; never commit or push directly to `main`.
-- Make small commits with clear messages, such as `Add family registration validation`.
-- Commit only files related to the task; never commit `node_modules`, secrets, or local data files.
-- Ask before pushing, rewriting history, or force-pushing.
-
-## 8. Safety and data
-<!-- Example: made-up data only. Never show a full CNIC. Ask before installing a package or deleting a file. -->
-- Use only made-up names, CNICs, and phone numbers; never use real people's details.
-- Never show or log a full CNIC; always mask it with `maskCnic`.
-- Keep secrets and personal data out of the repo and out of error messages.
-- Ask before installing a package, deleting a file, or changing shared config.
-
-## 9. A task is done when
-<!-- Your checklist. Example: tests pass, build passes, tasks.md ticked. -->
-- The change matches the brief and the relevant spec.
-- `npm test` passes.
-- `npm run build` passes.
-- The matching `tasks.md` item is ticked, if one exists.
-- Only related files were changed, and I report what changed and any open questions.
->>>>>>> f516dbf (AGENTS.md: rules for AI)
 
 ## 10. Function names (do not change)
 The lead's tests use these. They are written in `lib/ration-desk.ts`.
