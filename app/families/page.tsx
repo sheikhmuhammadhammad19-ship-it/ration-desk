@@ -6,6 +6,7 @@ import {
   createRationDesk,
   maskCnic,
   type DeskData,
+  type Family,
   type Status,
 } from "@/lib/ration-desk";
 
@@ -22,8 +23,15 @@ function parseNumber(value: string): number {
   return Number(value);
 }
 
+function familiesFrom(data: DeskData): Family[] {
+  if (!data || typeof data !== "object") return [];
+  const families = (data as { families?: unknown }).families;
+  return Array.isArray(families) ? (families as Family[]) : [];
+}
+
 export default function FamiliesPage() {
   const [desk, setDesk] = useState(() => createRationDesk());
+  const [families, setFamilies] = useState<Family[]>([]);
   const [name, setName] = useState("");
   const [cnic, setCnic] = useState("");
   const [phone, setPhone] = useState("");
@@ -45,7 +53,9 @@ export default function FamiliesPage() {
     } catch {
       saved = undefined;
     }
-    setDesk(createRationDesk(saved));
+    const loaded = createRationDesk(saved);
+    setDesk(loaded);
+    setFamilies(familiesFrom(loaded.getData()));
   }, []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -66,8 +76,10 @@ export default function FamiliesPage() {
       return;
     }
 
+    const data = desk.getData();
+    setFamilies(familiesFrom(data));
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(desk.getData()));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
       // Storage can be unavailable; the registration still works this session.
     }
@@ -179,6 +191,22 @@ export default function FamiliesPage() {
           <p>Status: {STATUS_LABELS[confirmation.status]}</p>
         </section>
       )}
+
+      <section>
+        <h2>Saved families</h2>
+        {families.length === 0 ? (
+          <p>No families registered yet.</p>
+        ) : (
+          <ul>
+            {families.map((family) => (
+              <li key={family.cnic}>
+                {family.name} — {maskCnic(family.cnic)} — {family.area} —{" "}
+                {STATUS_LABELS[family.status]}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </main>
   );
 }
