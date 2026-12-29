@@ -3,6 +3,7 @@ import { createRationDesk } from "@/lib/ration-desk";
 import type { Item, RationDesk, Result } from "@/lib/ration-desk";
 
 const SMALL_PACKAGE = { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 };
+const LARGE_PACKAGE = { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 };
 
 const ALI = {
   name: "Ali Khan",
@@ -29,6 +30,12 @@ const BILAL = {
   area: "Malir",
   members: 4,
   income: 50000,
+};
+
+const SARA_LARGE = {
+  ...SARA,
+  members: 5,
+  income: 40000,
 };
 
 const FULL_STOCK: Record<Item, number> = {
@@ -286,6 +293,162 @@ describe("03 Distribution", () => {
       });
       const saved = desk.getData() as SavedDistribution;
       expect(saved.rations).toHaveLength(1);
+    });
+  });
+
+  describe("R19: package for family size and enough stock", () => {
+    it("R19-a: 4-member family gets Small package with exact stock, stock becomes 0", () => {
+      // Given Ali Khan has 4 members and stock is exactly enough for Small
+      const desk = deskWithAli({
+        flour: 10,
+        rice: 5,
+        sugar: 2,
+        oil: 2,
+        daal: 2,
+      });
+
+      // When ration is given on 2026-12-14
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then it is accepted with the Small package and stock becomes 0
+      const accepted = expectSuccess(result);
+      expect(accepted.package).toEqual(SMALL_PACKAGE);
+      expect(desk.getStock()).toEqual({
+        flour: 0,
+        rice: 0,
+        sugar: 0,
+        oil: 0,
+        daal: 0,
+      });
+    });
+
+    it("R19-b: 5-member family gets Large package with exact stock, stock becomes 0", () => {
+      // Given eligible Sara Ahmed has 5 members and stock is exactly enough for Large
+      const desk = createRationDesk();
+      const registered = desk.registerFamily(SARA_LARGE);
+      expect(registered.ok).toBe(true);
+      if (registered.ok) expect(registered.status).toBe("eligible");
+      setStock(desk, { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 });
+
+      // When ration is given on 2026-12-14
+      const result = desk.distribute(SARA_LARGE.cnic, "2026-12-14");
+
+      // Then it is accepted with the Large package and stock becomes 0
+      const accepted = expectSuccess(result);
+      expect(accepted.package).toEqual(LARGE_PACKAGE);
+      expect(desk.getStock()).toEqual({
+        flour: 0,
+        rice: 0,
+        sugar: 0,
+        oil: 0,
+        daal: 0,
+      });
+    });
+
+    it("R19-c: Small package 1 kg short refused with not enough stock, nothing changes", () => {
+      // Given Ali Khan has 4 members and flour is 1 kg short for Small
+      const desk = deskWithAli({
+        flour: 9,
+        rice: 5,
+        sugar: 2,
+        oil: 2,
+        daal: 2,
+      });
+
+      // When ration is requested on 2026-12-14
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then it is refused with "not enough stock" and nothing changes
+      const error = expectFailure(result);
+      expect(error).toMatch(/not enough stock/i);
+      expect(result).not.toHaveProperty("slip");
+      expect(desk.getStock()).toEqual({
+        flour: 9,
+        rice: 5,
+        sugar: 2,
+        oil: 2,
+        daal: 2,
+      });
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toHaveLength(0);
+      // The refused attempt consumes slip number 1
+      expect(saved.nextSlip).toBe(2);
+    });
+
+    it("R19-d: Large package 1 kg short refused with not enough stock, nothing changes", () => {
+      // Given eligible Sara Ahmed has 5 members and daal is 1 kg short for Large
+      const desk = createRationDesk();
+      const registered = desk.registerFamily(SARA_LARGE);
+      expect(registered.ok).toBe(true);
+      if (registered.ok) expect(registered.status).toBe("eligible");
+      setStock(desk, { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 3 });
+
+      // When ration is requested on 2026-12-14
+      const result = desk.distribute(SARA_LARGE.cnic, "2026-12-14");
+
+      // Then it is refused with "not enough stock" and nothing changes
+      const error = expectFailure(result);
+      expect(error).toMatch(/not enough stock/i);
+      expect(result).not.toHaveProperty("slip");
+      expect(desk.getStock()).toEqual({
+        flour: 20,
+        rice: 10,
+        sugar: 4,
+        oil: 4,
+        daal: 3,
+      });
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toHaveLength(0);
+      // The refused attempt consumes slip number 1
+      expect(saved.nextSlip).toBe(2);
+    });
+
+    it("R19-e: one short item refused and other enough items stay unchanged", () => {
+      // Given Ali Khan has 4 members and sugar is 1 kg short while the others are enough
+      const stock = { flour: 10, rice: 5, sugar: 1, oil: 2, daal: 2 };
+      const desk = deskWithAli(stock);
+
+      // When ration is requested on 2026-12-14
+      const result = desk.distribute(ALI.cnic, "2026-12-14");
+
+      // Then it is refused with "not enough stock" and no partial package is given
+      const error = expectFailure(result);
+      expect(error).toMatch(/not enough stock/i);
+      expect(result).not.toHaveProperty("slip");
+      expect(desk.getStock()).toEqual(stock);
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toHaveLength(0);
+      // The refused attempt consumes slip number 1
+      expect(saved.nextSlip).toBe(2);
+    });
+
+    it("R19-f: multiple failures refused with either applicable reason, nothing changes", () => {
+      // Given Ali Khan already received ration in December 2026
+      // and the remaining stock is short for Small
+      const desk = deskWithAli({
+        flour: 19,
+        rice: 10,
+        sugar: 4,
+        oil: 4,
+        daal: 4,
+      });
+      const first = expectSuccess(desk.distribute(ALI.cnic, "2026-12-05"));
+      expect(first.slip).toBe("1");
+      const lowStock = { flour: 9, rice: 5, sugar: 2, oil: 2, daal: 2 };
+      expect(desk.getStock()).toEqual(lowStock);
+
+      // When ration is requested on 2026-12-20
+      const result = desk.distribute(ALI.cnic, "2026-12-20");
+
+      // Then it is refused with one of the applicable reasons and nothing changes
+      const error = expectFailure(result);
+      expect(error).toMatch(/already received|not enough stock/i);
+      expect(result).not.toHaveProperty("slip");
+      expect(desk.getStock()).toEqual(lowStock);
+      const saved = desk.getData() as SavedDistribution;
+      expect(saved.rations).toHaveLength(1);
+      // The refused attempt consumes slip number 2
+      expect(saved.nextSlip).toBe(3);
     });
   });
 });
