@@ -9,7 +9,7 @@ Write 2 or 3 lines.
 
 ## Features
 - [x] Feature 1: Families
-- [ ] Feature 2: Stock
+- [x] Feature 2: Stock
 - [ ] Feature 3: Distribution day
 - [ ] Feature 4: Monthly report
 - [ ] Change 1
